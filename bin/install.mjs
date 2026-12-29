@@ -50,7 +50,19 @@ export const sources = [
     id: 'mattpocock/skills',
     label: 'Matt Pocock',
     source: 'mattpocock/skills',
-    defaults: ['codebase-design', 'diagnosing-bugs'],
+    defaults: ['codebase-design', 'diagnosing-bugs', 'grilling'],
+  },
+  {
+    id: 'janestreet/agent_skills',
+    label: 'Jane Street',
+    source: 'janestreet/agent_skills',
+    defaults: ['socratic-tutor'],
+  },
+  {
+    id: 'DietrichGebert/ponytail',
+    label: 'Ponytail',
+    source: 'DietrichGebert/ponytail',
+    defaults: ['ponytail-review', 'ponytail-audit'],
   },
   {
     id: 'cloudflare/skills',
@@ -67,6 +79,7 @@ export const sources = [
   {
     id: 'cursor/plugins/pstack',
     label: 'pstack',
+    fullDepth: true,
     source: 'https://github.com/cursor/plugins/tree/main/pstack',
     defaults: '*',
   },
@@ -148,10 +161,16 @@ function captureCommand(args) {
   });
 }
 
+function addArgs(source) {
+  const args = ['-y', 'skills@latest', 'add', source.source];
+  if (source.fullDepth) args.push('--full-depth');
+  return args;
+}
+
 export async function loadLiveSources(capture = captureCommand) {
   return Promise.all(
     sources.map(async (source) => {
-      const result = await capture(['-y', 'skills', 'add', source.source, '--list']);
+      const result = await capture([...addArgs(source), '--list']);
       if (result.code !== 0) throw new Error(`${source.label} catalog failed: ${result.stderr.trim()}`);
       const names = parseSkillList(result.stdout, source.label);
       const defaults = source.defaults === '*' ? new Set(names) : new Set(source.defaults);
@@ -309,7 +328,7 @@ async function chooseInstallOptions() {
 
 export function buildCommands(selected, options) {
   return selected.map((source) => {
-    const args = ['-y', 'skills', 'add', source.source];
+    const args = addArgs(source);
     for (const skill of source.skills) args.push('--skill', skill.name);
     for (const agent of options.agents) args.push('--agent', agent);
     if (options.global) args.push('--global');
@@ -354,7 +373,7 @@ export function findStaleSkills(agentsDir, selectedNames, { ownRoot = packageRoo
 }
 
 export function buildRemoveCommand(staleNames, options) {
-  const args = ['-y', 'skills', 'remove', ...staleNames];
+  const args = ['-y', 'skills@latest', 'remove', ...staleNames];
   if (options.global) args.push('--global');
   args.push('--yes');
   return { label: `Prune ${staleNames.length} removed skill${staleNames.length === 1 ? '' : 's'}`, args };
@@ -445,7 +464,11 @@ function warnRemovedDefaults(catalogs) {
 
 export async function selectNoninteractive(capture) {
   const catalogs = await loadLiveSources(capture);
-  warnRemovedDefaults(catalogs);
+  for (const source of catalogs) {
+    if (source.missingDefaults.length) {
+      throw new Error(`${source.label} missing defaults: ${source.missingDefaults.join(', ')}. Sync stopped before installation or pruning.`);
+    }
+  }
   return resolveDuplicates(selectDefaults(catalogs), false);
 }
 

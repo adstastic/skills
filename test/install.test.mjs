@@ -103,7 +103,9 @@ test('noninteractive mode keeps only curated default names', async () => {
   assert.deepEqual(skillNames(selected, 'adstastic/skills'), ['local-skill']);
   assert.deepEqual(skillNames(selected, 'vercel-labs/agent-browser'), ['agent-browser']);
   assert.deepEqual(skillNames(selected, 'cursor/plugins/thermos'), ['thermo-nuclear-review']);
-  assert.deepEqual(skillNames(selected, 'mattpocock/skills'), ['codebase-design', 'diagnosing-bugs']);
+  assert.deepEqual(skillNames(selected, 'mattpocock/skills'), ['codebase-design', 'diagnosing-bugs', 'grilling']);
+  assert.deepEqual(skillNames(selected, 'janestreet/agent_skills'), ['socratic-tutor']);
+  assert.deepEqual(skillNames(selected, 'DietrichGebert/ponytail'), ['ponytail-review', 'ponytail-audit']);
   assert.deepEqual(skillNames(selected, 'cloudflare/skills'), [
     'cloudflare',
     'wrangler',
@@ -113,6 +115,24 @@ test('noninteractive mode keeps only curated default names', async () => {
   ]);
   assert.deepEqual(skillNames(selected, 'danshapiro/trycycle'), ['trycycle']);
   assert.deepEqual(skillNames(selected, 'cursor/plugins/pstack'), ['poteto-mode', 'tdd', 'teach']);
+});
+
+test('pstack includes nested skills in both discovery and installation', async () => {
+  const capture = captureWith(['setup-benny', 'poteto-mode']);
+  const selected = await selectNoninteractive(async (args) => {
+    assert.equal(args[1], 'skills@latest');
+    assert.equal(args.includes('--full-depth'), args[3].endsWith('/pstack'));
+    return capture(args);
+  });
+  const commands = buildCommands(selected, { agents: [] });
+  assert.deepEqual(commands.filter(({ args }) => args.includes('--full-depth')).map(c => c.label), ['pstack']);
+});
+
+test('a renamed curated skill stops sync before pruning', async () => {
+  const capture = captureWith(['poteto-mode']);
+  await assert.rejects(selectNoninteractive((args) => args[3] === 'janestreet/agent_skills'
+    ? { code: 0, stdout: listed(['changed-name']), stderr: '' }
+    : capture(args)), /missing defaults: socratic-tutor/);
 });
 
 test('noninteractive mode rejects a duplicate skill across sources', async () => {
@@ -129,7 +149,7 @@ test('builds one noninteractive install per source with shared choices', () => {
   );
   assert.deepEqual(commands[0].args, [
     '-y',
-    'skills',
+    'skills@latest',
     'add',
     'owner/repo',
     '--skill',
@@ -149,7 +169,7 @@ test('builds one noninteractive install per source with shared choices', () => {
 test('builds a prune command for removed skills', () => {
   const command = buildRemoveCommand(['herdr', 'tuicr'], { global: true });
   assert.equal(command.label, 'Prune 2 removed skills');
-  assert.deepEqual(command.args, ['-y', 'skills', 'remove', 'herdr', 'tuicr', '--global', '--yes']);
+  assert.deepEqual(command.args, ['-y', 'skills@latest', 'remove', 'herdr', 'tuicr', '--global', '--yes']);
 });
 
 test('finds stale managed and retired skills while leaving unrelated and local-only skills alone', async () => {
@@ -287,7 +307,7 @@ test('install marks only installed skills, prunes stale managed ones, and record
       }
     );
     assert.equal(ran.length, 2);
-    assert.deepEqual(ran[1].args, ['-y', 'skills', 'remove', 'herdr', '--global', '--yes']);
+    assert.deepEqual(ran[1].args, ['-y', 'skills@latest', 'remove', 'herdr', '--global', '--yes']);
     assert.deepEqual(
       JSON.parse(readFileSync(join(home, '.agents', '.agent-skills-managed.json'), 'utf8')),
       { version: 1, skills: ['m'] }
